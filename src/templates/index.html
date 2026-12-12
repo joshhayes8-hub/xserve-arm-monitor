@@ -30,8 +30,9 @@
 
         header {
             display: flex;
-            justify-content: space-between;
+            justify-content: center;
             align-items: center;
+            text-align: center;
             padding: 22px 32px;
             border-bottom: 1px solid var(--border);
             background: #151c26;
@@ -108,6 +109,7 @@
         .status.fail { color: var(--red); background: #492b32; }
         .status.success { color: var(--green); background: #203d35; }
         .status.active { color: var(--yellow); background: #443a25; }
+        .status.transcoding { color: #60a5fa; background: #1e3a5f; }
 
         footer {
             color: var(--muted);
@@ -122,6 +124,10 @@
             .grid { grid-template-columns: 1fr; }
             .jobs { overflow-x: auto; }
             table { min-width: 600px; }
+            .cpu-packages { grid-template-columns: minmax(0, 1fr) !important; }
+            .cpu-core-grid { gap: 8px !important; }
+            .cpu-core-grid > div { min-width: 0; }
+            .cpu-core-grid .muted { font-size: 12px; white-space: nowrap; }
         }
     </style>
 </head>
@@ -131,27 +137,40 @@
             <h1>Xserve ARM Monitor</h1>
             <div class="subtitle">Automatic Ripping Machine · Server dashboard</div>
         </div>
-        <div class="green">● Backend connected</div>
     </header>
 
     <main>
         <div class="grid">
-            <section class="panel">
-                <h2>ARM Service</h2>
-                <div class="metric green" id="service">Checking...</div>
-                <div class="muted">ARM web interface</div>
+            <section class="panel" style="text-align:center;">
+                <h2 style="text-align:left;">ARM Service</h2>
+                <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;">
+                    <span id="service-light" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;flex:0 0 10px;"></span>
+                    <div class="metric green" id="service" style="font-size:16px;">Checking...</div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;margin-top:18px;">
+                    <span id="backend-light" style="width:10px;height:10px;border-radius:50%;background:#42c987;display:inline-block;flex:0 0 10px;box-shadow:0 0 10px rgba(66,201,139,.55);"></span>
+                    <div class="metric green" style="font-size:16px;margin-top:0;">Backend connected</div>
+                </div>
             </section>
 
             <section class="panel">
-                <h2>Ripping Activity</h2>
-                <div class="metric" id="activity">Checking...</div>
-                <div class="muted">Latest job status</div>
+                <h2>Estimated Disc Time Remaining</h2>
+                <div class="metric" id="disc-eta">Calibrating</div>
+                <div class="muted" id="disc-eta-detail">Collecting ripping and encoding timings</div>
+                <div id="disc-eta-bar" style="display:flex;height:9px;overflow:hidden;border-radius:8px;background:#303c4c;margin-top:16px;" aria-label="Estimated ripping and encoding time split">
+                    <div id="disc-eta-rip-segment" style="width:0%;background:#42c98b;transition:width .4s;"></div>
+                    <div id="disc-eta-encode-segment" style="width:0%;background:#60a5fa;transition:width .4s;"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:12px;color:#9aa9bb;">
+                    <span><span style="color:#42c98b;">●</span> Ripping <strong id="disc-eta-rip-share">—</strong></span>
+                    <span><span style="color:#60a5fa;">●</span> Encoding <strong id="disc-eta-encode-share">—</strong></span>
+                </div>
             </section>
 
             <section class="panel">
-                <h2>Recent Job</h2>
+                <h2 id="latest-heading">Current Job</h2>
                 <div class="metric" id="latest">—</div>
-                <div class="muted">Most recently recorded disc</div>
+                <div class="muted" id="latest-caption">Currently processing this disc</div>
             </section>
 
 
@@ -168,6 +187,7 @@
     <div id="activity-progress-text" style="color:#9aa9bb;margin-top:10px;">No progress data</div>
     <div id="activity-details" style="color:#9aa9bb;margin-top:14px;"></div>
 </section>
+
 <section class="panel" style="grid-column:1 / -1;">
     <h2>CPU Monitoring</h2>
 
@@ -181,7 +201,7 @@
         </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;">
+    <div class="cpu-packages" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;">
 
         <div style="background:#151d28;border:1px solid #304052;border-radius:12px;padding:20px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
@@ -196,14 +216,14 @@
             <div id="cpu-package-0-usage" style="text-align:right;font-size:13px;margin-top:5px;">--%</div>
 
             <div class="muted" style="margin:20px 0 12px;">INDIVIDUAL CORES</div>
-            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
+            <div class="cpu-core-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
 
                 <div style="text-align:center;">
                     <div id="cpu-core-0-value" class="muted">--%</div>
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-0-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 0</div>
+                    <div class="muted">Core 1</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -211,7 +231,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-1-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 1</div>
+                    <div class="muted">Core 2</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -219,7 +239,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-2-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 2</div>
+                    <div class="muted">Core 3</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -227,7 +247,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-3-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 3</div>
+                    <div class="muted">Core 4</div>
                 </div>
 
             </div>
@@ -246,14 +266,14 @@
             <div id="cpu-package-1-usage" style="text-align:right;font-size:13px;margin-top:5px;">--%</div>
 
             <div class="muted" style="margin:20px 0 12px;">INDIVIDUAL CORES</div>
-            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
+            <div class="cpu-core-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
 
                 <div style="text-align:center;">
                     <div id="cpu-core-4-value" class="muted">--%</div>
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-4-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 0</div>
+                    <div class="muted">Core 1</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -261,7 +281,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-5-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 1</div>
+                    <div class="muted">Core 2</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -269,7 +289,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-6-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 2</div>
+                    <div class="muted">Core 3</div>
                 </div>
 
                 <div style="text-align:center;">
@@ -277,7 +297,7 @@
                     <div style="height:90px;background:#303c4c;border-radius:6px;margin:8px 0;display:flex;align-items:flex-end;overflow:hidden;">
                         <div id="cpu-core-7-bar" style="background:#42c987;width:100%;height:0%;"></div>
                     </div>
-                    <div class="muted">Core 3</div>
+                    <div class="muted">Core 4</div>
                 </div>
 
             </div>
@@ -285,7 +305,22 @@
 
     </div>
 </section>
-            <section class="panel jobs">
+            <section class="panel" style="grid-column:1 / -1;">
+    <h2>Encoding Settings</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;">
+        <div><div class="muted">Configured encoder</div><strong id="encoding-configured">—</strong></div>
+        <div><div class="muted">Encoder reported by HandBrake</div><strong id="encoding-reported">Not reported yet</strong></div>
+        <div><div class="muted">HandBrake preset</div><strong id="encoding-preset">—</strong></div>
+        <div><div class="muted">Quality (RF)</div><strong id="encoding-quality">—</strong></div>
+        <div><div class="muted">Encoder speed preset</div><strong id="encoding-speed">—</strong></div>
+        <div><div class="muted">Audio options</div><strong id="encoding-audio">—</strong></div>
+    </div>
+    <details style="margin-top:18px;">
+        <summary class="muted" style="cursor:pointer;">Show full HandBrake arguments</summary>
+        <code id="encoding-arguments" style="display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:#cbd5e1;">—</code>
+    </details>
+</section>
+<section class="panel jobs">
                 <h2>Recent Jobs</h2>
                 <table>
                     <thead>
@@ -377,6 +412,8 @@ async function refreshCPU() {
         console.error('CPU monitoring error:', error);
     }
 }
+        let lastDiscEtaUpdate = 0;
+
         async function refreshDashboard() {
             try {
                 const response = await fetch('/api/jobs');
@@ -399,6 +436,12 @@ serviceElement.textContent =
 serviceElement.className =
     serviceData.status === 'active' ? 'metric green' : 'metric red';
 
+const serviceLight = document.getElementById('service-light');
+serviceLight.style.background =
+    serviceData.status === 'active' ? '#42c98b' : '#ff6262';
+serviceLight.style.boxShadow =
+    serviceData.status === 'active' ? '0 0 10px rgba(66,201,139,.55)' : '0 0 10px rgba(255,98,98,.45)';
+
 
         const activityResponse = await fetch('/api/activity');
         if (!activityResponse.ok) {
@@ -406,6 +449,35 @@ serviceElement.className =
         }
 
         const activityData = await activityResponse.json();
+
+        if (Date.now() - lastDiscEtaUpdate >= 60000) {
+            lastDiscEtaUpdate = Date.now();
+            document.getElementById('disc-eta').textContent =
+                activityData.disc_eta_text || 'Calibrating';
+            document.getElementById('disc-eta-detail').textContent =
+                activityData.disc_eta_detail || 'Collecting ripping and encoding timings';
+
+            const ripSeconds = Number(activityData.disc_eta_ripping_seconds);
+            const encodeSeconds = Number(activityData.disc_eta_encoding_seconds);
+            const phaseTotal = ripSeconds + encodeSeconds;
+            const hasPhaseSplit = Number.isFinite(phaseTotal) && phaseTotal > 0
+                && Number.isFinite(ripSeconds) && Number.isFinite(encodeSeconds);
+            const ripShare = hasPhaseSplit ? (ripSeconds / phaseTotal) * 100 : 0;
+            const encodeShare = hasPhaseSplit ? (encodeSeconds / phaseTotal) * 100 : 0;
+            const ripProgress = activityData.status === 'success' ? 1 :
+                Math.min(Math.max(Number(activityData.disc_eta_ripping_progress) || 0, 0), 1);
+            const encodeProgress = activityData.status === 'success' ? 1 :
+                Math.min(Math.max(Number(activityData.disc_eta_encoding_progress) || 0, 0), 1);
+            document.getElementById('disc-eta-rip-segment').style.width =
+                hasPhaseSplit ? (ripShare * ripProgress) + '%' : '0%';
+            document.getElementById('disc-eta-encode-segment').style.width =
+                hasPhaseSplit ? (encodeShare * encodeProgress) + '%' : '0%';
+            document.getElementById('disc-eta-rip-share').textContent =
+                hasPhaseSplit ? Math.round(ripProgress * 100) + '%' : '—';
+            document.getElementById('disc-eta-encode-share').textContent =
+                hasPhaseSplit ? Math.round(encodeProgress * 100) + '%' : '—';
+
+        }
 
         const activityStatus = document.getElementById('activity-status');
 
@@ -462,27 +534,46 @@ if (activityData.activity === 'Failed') {
 
         document.getElementById('activity-details').textContent = details;
 
+        const encoding = activityData.encoding || {};
+        const encoderNames = {x264: 'H.264 (x264)', x265: 'H.265 (x265)'};
+        document.getElementById('encoding-configured').textContent =
+            encoderNames[encoding.encoder_configured] || encoding.encoder_configured || 'Not specified';
+        document.getElementById('encoding-reported').textContent =
+            encoderNames[encoding.encoder_reported] || encoding.encoder_reported || 'Not reported yet';
+        document.getElementById('encoding-preset').textContent = encoding.handbrake_preset || '—';
+        document.getElementById('encoding-quality').textContent =
+            encoding.quality ? 'RF ' + encoding.quality : '—';
+        document.getElementById('encoding-speed').textContent = encoding.encoder_preset || '—';
+        document.getElementById('encoding-audio').textContent = encoding.audio_options || 'Preset defaults';
+        document.getElementById('encoding-arguments').textContent = encoding.arguments || 'No HandBrake arguments recorded';
+
                 if (!jobs.length) {
                     table.innerHTML = '<tr><td colspan="6">No jobs recorded yet.</td></tr>';
                     document.getElementById('activity').textContent = 'Idle';
                     document.getElementById('latest').textContent = 'No jobs';
+                    document.getElementById('latest-heading').textContent = 'No Jobs Yet';
+                    document.getElementById('latest-caption').textContent = 'No discs recorded';
                     return;
                 }
 
                 const latest = jobs[0];
+                document.getElementById('latest-heading').textContent =
+                    activityData.active ? 'Current Job' : 'Most Recent Job';
+                document.getElementById('latest-caption').textContent =
+                    activityData.active ? 'Currently processing this disc' : 'Most recently recorded disc';
                 document.getElementById('latest').textContent =
                     latest.title || 'Unknown';
 
-                document.getElementById('activity').textContent =
-                    latest.status === 'running' ? 'Ripping' :
-                    latest.status === 'success' ? 'Completed' :
-                    latest.status === 'fail' ? 'Failed' : 'Idle';
+                // Use the same authoritative ARM activity state as the Current Activity panel.
+                document.getElementById('activity').textContent = activityData.activity;
 
                 table.innerHTML = jobs.map(job => {
                     const status = (job.status || 'unknown').toLowerCase();
                     const css = status === 'fail' ? 'fail' :
                                 status === 'success' ? 'success' :
-                                status === 'running' ? 'active' : '';
+                                status === 'transcoding' ? 'transcoding' :
+                                ['ripping', 'info', 'waiting',
+                                 'waiting_transcode', 'running'].includes(status) ? 'active' : '';
 
                     return `
                         <tr>
@@ -509,6 +600,41 @@ if (activityData.activity === 'Failed') {
             })[char]);
         }
 
+        // Keep Recent Jobs independent from the other dashboard panels.
+        async function refreshRecentJobs() {
+            const table = document.getElementById('jobs');
+            try {
+                const response = await fetch('/api/jobs');
+                if (!response.ok) throw new Error('Jobs API returned ' + response.status);
+                const jobs = await response.json();
+                if (!Array.isArray(jobs)) throw new Error('Invalid jobs response');
+                if (!jobs.length) {
+                    table.innerHTML = '<tr><td colspan="6">No jobs recorded yet.</td></tr>';
+                    return;
+                }
+                table.innerHTML = jobs.map(job => {
+                    const status = (job.status || 'unknown').toLowerCase();
+                    const css = status === 'fail' ? 'fail' :
+                        status === 'success' ? 'success' :
+                        status === 'transcoding' ? 'transcoding' :
+                        ['ripping', 'info', 'waiting', 'waiting_transcode', 'running'].includes(status) ? 'active' : '';
+                    return '<tr>' +
+                        '<td>' + escapeHTML(job.job_id) + '</td>' +
+                        '<td>' + escapeHTML(job.title || 'Unknown') + '</td>' +
+                        '<td><span class="status ' + css + '">' + escapeHTML(status) + '</span></td>' +
+                        '<td>' + escapeHTML(job.start_time || '—') + '</td>' +
+                        '<td>' + escapeHTML(job.stop_time || '—') + '</td>' +
+                        '<td>' + escapeHTML(job.errors || '—') + '</td>' +
+                        '</tr>';
+                }).join('');
+            } catch (error) {
+                console.error('Recent Jobs refresh failed:', error);
+                table.innerHTML = '<tr><td colspan="6">Unable to load recent jobs. Retrying…</td></tr>';
+            }
+        }
+
+        refreshRecentJobs();
+        setInterval(refreshRecentJobs, 5000);
         refreshDashboard();
         setInterval(refreshDashboard, 5000);
 
@@ -517,3 +643,5 @@ setInterval(refreshCPU, 5000);
     </script>
 </body>
 </html>
+
+[executed on device: xservedebian (7dabf580-a1e8-4fda-9dc0-ee8eeab751c9)]

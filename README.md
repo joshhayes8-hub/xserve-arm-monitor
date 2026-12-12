@@ -2,9 +2,19 @@
 
 A lightweight web and native KDE desktop dashboard for monitoring [Automatic Ripping Machine (ARM)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) on Debian-based systems.
 
-The dashboard shows ARM service state, current ripping/transcoding activity, recent jobs, CPU utilisation, and processor temperatures. During transcoding, file position is based on ARM's per-file transcode log entries (for example, 7 of 9 files), rather than HandBrake's per-file task counter. The desktop client and web dashboard share the same local Flask API.
+**Current release: 1.1.0**
 
-> **Scope:** This project is a read-only monitoring interface. It does not install, modify, or control ARM, its ripping workers, MakeMKV, HandBrake, udev rules, or job scheduler.
+The dashboard provides:
+- ARM service state and current ripping/transcoding activity.
+- Recent job history and per-file transcode position.
+- Whole-disc remaining-time estimate covering both MakeMKV ripping and HandBrake encoding, with separate phase progress indicators.
+- CPU utilisation and processor temperatures for both Xeon packages and their cores.
+- Encoding configuration and HandBrake-reported encoder details.
+- A responsive browser dashboard and native KDE desktop client using the same local Flask API.
+
+The disc ETA is an estimate based on completed title timings, live progress and historical encode durations. It is intended as a planning window, not a guaranteed completion time. Estimates may show as calibrating when there is insufficient timing data.
+
+> **Scope:** This project is a monitoring interface. It reads ARM's database and logs. It does not modify ARM, its ripping workers, MakeMKV, HandBrake, udev rules, or the job scheduler. The separate desktop launcher provides service start/stop actions for the dashboard service only.
 
 ## Components
 
@@ -20,7 +30,7 @@ The dashboard shows ARM service state, current ripping/transcoding activity, rec
 - ARM service account named `arm`
 - Python 3 and Flask for the web backend
 - PySide6 Qt Widgets, `kdialog`, and `xdg-utils` for KDE desktop launching
-- `pkexec` for the launcher's privileged service start/stop actions
+- `pkexec` for the launcher's privileged dashboard-service start/stop actions
 - Access for the dashboard service account to the ARM database and log directory
 
 ## Configuration
@@ -40,7 +50,7 @@ Adjust these values for the local ARM installation. The web backend reads the AR
 
 ## Launcher
 
-The KDE launcher provides exactly five actions: open the web dashboard, open the desktop application, open both applications, stop the background service, and start the background service. Starting or stopping the service uses the system's PolicyKit authentication prompt. Stopping the service disconnects both interfaces from live data but does not stop Automatic Ripping Machine or any ripping jobs.
+The KDE launcher provides exactly five actions: open the web dashboard, open the desktop application, open both applications, stop the background dashboard service, and start the background dashboard service. Starting or stopping the dashboard service uses the system's PolicyKit authentication prompt. Stopping it disconnects both interfaces from live data but does not stop Automatic Ripping Machine or any ripping jobs.
 
 ## Development
 
@@ -60,7 +70,7 @@ The desktop client connects to `http://127.0.0.1:5000` by default. Set `XARMC_AP
 
 ## Debian packaging
 
-The current package is `xserve-arm-control` version 1.0.4 for Debian 13 amd64. The package build tree is intentionally not committed; packaging metadata and scripts are in `packaging/`. Recreate the package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
+The latest packaged baseline is version 1.0.4 for Debian 13 amd64. The 1.1.0 source update adds the whole-disc ETA and current dashboard improvements; the repository's package build tree is intentionally not committed. Packaging metadata and scripts are in `packaging/`. Recreate a package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
 
 ## Security and privacy
 
