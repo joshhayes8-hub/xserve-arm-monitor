@@ -56,10 +56,12 @@ def activity():
     connection.row_factory = sqlite3.Row
 
     job = connection.execute("""
-        SELECT job_id, title, status, start_time, stop_time,
-               no_of_titles, logfile, path, errors
-        FROM job
-        ORDER BY job_id DESC
+        SELECT j.job_id, j.title, j.status, j.start_time, j.stop_time,
+               j.no_of_titles, j.logfile, j.path, j.errors, j.disctype,
+               c.HB_PRESET_DVD, c.HB_ARGS_DVD, c.HB_PRESET_BD, c.HB_ARGS_BD
+        FROM job AS j
+        LEFT JOIN config AS c ON c.job_id = j.job_id
+        ORDER BY j.job_id DESC
         LIMIT 1
     """).fetchone()
 
@@ -107,8 +109,44 @@ def activity():
         "current_title": None,
         "total_titles": data["no_of_titles"],
         "errors": data["errors"],
-        "latest_log": None
+        "latest_log": None,
+        "encoding": {
+            "encoder_configured": None,
+            "encoder_reported": None,
+            "handbrake_preset": None,
+            "quality": None,
+            "encoder_preset": None,
+            "audio_options": None,
+            "arguments": None
+        }
     }
+
+    # Use the per-job configuration snapshot, not the current global YAML.
+    if data.get("disctype") == "dvd":
+        hb_args = data.get("HB_ARGS_DVD") or ""
+        hb_preset = data.get("HB_PRESET_DVD")
+    elif data.get("disctype") == "bluray":
+        hb_args = data.get("HB_ARGS_BD") or ""
+        hb_preset = data.get("HB_PRESET_BD")
+    else:
+        hb_args = ""
+        hb_preset = None
+
+    configured_encoder = re.search(r"--encoder\s+(\S+)", hb_args)
+    quality = re.search(r"--quality\s+(\S+)", hb_args)
+    encoder_preset = re.search(r"--encoder-preset\s+(\S+)", hb_args)
+    audio_options = " ".join(
+        part for part in hb_args.split()
+        if part.startswith("--audio") or part.startswith("--aencoder")
+    )
+    result["encoding"].update({
+        "encoder_configured": configured_encoder.group(1) if configured_encoder else None,
+        "handbrake_preset": hb_preset,
+        "quality": quality.group(1) if quality else None,
+        "encoder_preset": encoder_preset.group(1) if encoder_preset else None,
+        "audio_options": audio_options or None,
+        "arguments": hb_args or None
+    })
 
     # Read the MakeMKV progress file
     progress_file = ARM_LOG_DIR / "progress" / f"{data['job_id']}.log"
@@ -143,6 +181,18 @@ def activity():
 
             if lines:
                 result["latest_log"] = lines[-1][-500:]
+
+            # Capture the encoder HandBrake actually reports in its log.
+            for line in reversed(lines):
+                match = re.search(r"Encoder:\s*(x26[45]|x265|x264)", line, re.IGNORECASE)
+                if match:
+                    result["encoding"]["encoder_reported"] = match.group(1).lower()
+                    break
+                match = re.search(r"H\.26[45]\s+\(lib(x26[45])\)", line, re.IGNORECASE)
+                if match:
+                    result["encoding"]["encoder_reported"] = match.group(1).lower()
+                    break
+
             # ARM logs each source file as it enters the transcode queue.
             # HandBrake's own "task 1 of 1" is per-file progress, not the
             # position within the disc's full set of episodes.

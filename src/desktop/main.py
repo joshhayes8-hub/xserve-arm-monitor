@@ -90,6 +90,23 @@ class Dashboard(QMainWindow):
         activity.layout.addWidget(self.details)
         root_layout.addWidget(activity)
 
+        encoding = Panel("Encoding Settings")
+        self.encoding_configured = QLabel("Configured encoder: —")
+        self.encoding_reported = QLabel("Encoder reported by HandBrake: Not reported yet")
+        self.encoding_preset = QLabel("HandBrake preset: —")
+        self.encoding_quality = QLabel("Quality (RF): —")
+        self.encoding_speed = QLabel("Encoder speed preset: —")
+        self.encoding_audio = QLabel("Audio options: —")
+        self.encoding_arguments = QLabel("HandBrake arguments: —")
+        self.encoding_arguments.setWordWrap(True)
+        for label in (self.encoding_configured, self.encoding_reported,
+                      self.encoding_preset, self.encoding_quality,
+                      self.encoding_speed, self.encoding_audio,
+                      self.encoding_arguments):
+            label.setObjectName("muted")
+            encoding.layout.addWidget(label)
+        root_layout.addWidget(encoding)
+
         cpu = Panel("CPU Monitoring")
         cpu.setMinimumHeight(540)
         self.overall_label = QLabel("Overall Server CPU Usage     --%")
@@ -249,6 +266,24 @@ class Dashboard(QMainWindow):
             if activity.get("job_id") is not None:
                 details.append(f"Job #{activity['job_id']}")
             self.details.setText("  ·  ".join(details))
+
+            encoding = activity.get("encoding") or {}
+            encoder_names = {"x264": "H.264 (x264)", "x265": "H.265 (x265)"}
+            configured = encoding.get("encoder_configured")
+            reported = encoding.get("encoder_reported")
+            self.encoding_configured.setText(
+                "Configured encoder: " + encoder_names.get(configured, configured or "Not specified")
+            )
+            self.encoding_reported.setText(
+                "Encoder reported by HandBrake: " + encoder_names.get(reported, reported or "Not reported yet")
+            )
+            self.encoding_preset.setText("HandBrake preset: " + (encoding.get("handbrake_preset") or "—"))
+            self.encoding_quality.setText("Quality (RF): " + (encoding.get("quality") or "—"))
+            self.encoding_speed.setText("Encoder speed preset: " + (encoding.get("encoder_preset") or "—"))
+            self.encoding_audio.setText("Audio options: " + (encoding.get("audio_options") or "Preset defaults"))
+            self.encoding_arguments.setText(
+                "HandBrake arguments: " + (encoding.get("arguments") or "No HandBrake arguments recorded")
+            )
             self.jobs.setRowCount(len(jobs))
             for row, job in enumerate(jobs):
                 values = [job.get("job_id"), job.get("title"), job.get("status"), job.get("start_time"), job.get("stop_time"), job.get("errors")]
