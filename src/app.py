@@ -132,9 +132,9 @@ def activity():
         hb_args = ""
         hb_preset = None
 
-    configured_encoder = re.search(r"--encoder\\s+(\\S+)", hb_args)
-    quality = re.search(r"--quality\\s+(\\S+)", hb_args)
-    encoder_preset = re.search(r"--encoder-preset\\s+(\\S+)", hb_args)
+    configured_encoder = re.search(r"--encoder\s+(\S+)", hb_args)
+    quality = re.search(r"--quality\s+(\S+)", hb_args)
+    encoder_preset = re.search(r"--encoder-preset\s+(\S+)", hb_args)
     audio_options = " ".join(
         part for part in hb_args.split()
         if part.startswith("--audio") or part.startswith("--aencoder")
@@ -184,11 +184,11 @@ def activity():
 
             # Capture the encoder HandBrake actually reports in its log.
             for line in reversed(lines):
-                match = re.search(r"Encoder:\\s*(x26[45]|x265|x264)", line, re.IGNORECASE)
+                match = re.search(r"Encoder:\s*(x26[45]|x265|x264)", line, re.IGNORECASE)
                 if match:
                     result["encoding"]["encoder_reported"] = match.group(1).lower()
                     break
-                match = re.search(r"H\\.26[45]\\s+\\(lib(x26[45])\\)", line, re.IGNORECASE)
+                match = re.search(r"H\.26[45]\s+\(lib(x26[45])\)", line, re.IGNORECASE)
                 if match:
                     result["encoding"]["encoder_reported"] = match.group(1).lower()
                     break
