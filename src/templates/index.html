@@ -169,6 +169,21 @@
     <div id="activity-details" style="color:#9aa9bb;margin-top:14px;"></div>
 </section>
 <section class="panel" style="grid-column:1 / -1;">
+    <h2>Encoding Settings</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;">
+        <div><div class="muted">Configured encoder</div><strong id="encoding-configured">—</strong></div>
+        <div><div class="muted">Encoder reported by HandBrake</div><strong id="encoding-reported">Not reported yet</strong></div>
+        <div><div class="muted">HandBrake preset</div><strong id="encoding-preset">—</strong></div>
+        <div><div class="muted">Quality (RF)</div><strong id="encoding-quality">—</strong></div>
+        <div><div class="muted">Encoder speed preset</div><strong id="encoding-speed">—</strong></div>
+        <div><div class="muted">Audio options</div><strong id="encoding-audio">—</strong></div>
+    </div>
+    <details style="margin-top:18px;">
+        <summary class="muted" style="cursor:pointer;">Show full HandBrake arguments</summary>
+        <code id="encoding-arguments" style="display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:#cbd5e1;">—</code>
+    </details>
+</section>
+<section class="panel" style="grid-column:1 / -1;">
     <h2>CPU Monitoring</h2>
 
     <div style="margin-bottom:24px;">
@@ -461,6 +476,19 @@ if (activityData.activity === 'Failed') {
         details += 'Job #' + activityData.job_id;
 
         document.getElementById('activity-details').textContent = details;
+
+        const encoding = activityData.encoding || {};
+        const encoderNames = {x264: 'H.264 (x264)', x265: 'H.265 (x265)'};
+        document.getElementById('encoding-configured').textContent =
+            encoderNames[encoding.encoder_configured] || encoding.encoder_configured || 'Not specified';
+        document.getElementById('encoding-reported').textContent =
+            encoderNames[encoding.encoder_reported] || encoding.encoder_reported || 'Not reported yet';
+        document.getElementById('encoding-preset').textContent = encoding.handbrake_preset || '—';
+        document.getElementById('encoding-quality').textContent =
+            encoding.quality ? 'RF ' + encoding.quality : '—';
+        document.getElementById('encoding-speed').textContent = encoding.encoder_preset || '—';
+        document.getElementById('encoding-audio').textContent = encoding.audio_options || 'Preset defaults';
+        document.getElementById('encoding-arguments').textContent = encoding.arguments || 'No HandBrake arguments recorded';
 
                 if (!jobs.length) {
                     table.innerHTML = '<tr><td colspan="6">No jobs recorded yet.</td></tr>';
