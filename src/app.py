@@ -1,3 +1,4 @@
+
 from flask import Flask, jsonify, render_template
 import sqlite3
 import subprocess
@@ -342,7 +343,10 @@ def workload():
 
         if processed_tracks:
             current_title, logged_total = processed_tracks[-1]
+            # The Processing track log reports the effective track count after
+            # ARM's title filtering. Do not subtract skipped tracks a second time.
             total_titles = logged_total
+            skipped_tracks = 0
         else:
             current_title = 0
 
