@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Add process-aware job status detection to identify stale ARM database entries without modifying ARM state.
+- Rework Active Jobs into separate ripping and scrollable encoding queue columns.
+- Restore per-job HandBrake progress bars, FPS, ETA and completed/remaining encode counts.
+- Add whole-pipeline progress and estimated finish based on measured MakeMKV title and HandBrake encode durations.
+- Show workload counts for discs, ripping, waiting and encoding, with conditional phase colour coding.
+- Improve cumulative whole-disc ripping progress across individual MakeMKV titles.
+- Refine dashboard layout, section ordering, typography and status presentation.
+
 ## 1.1.0
 
 - Add whole-disc remaining-time estimation across MakeMKV ripping and HandBrake transcoding.
