@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Fix pipeline workload estimates and overall progress when ARM's logged track total already excludes skipped titles.
+- Keep Active Jobs encode totals and pipeline remaining-encode counts consistent.
+
+
 ## 1.2.0
 
 - Add process-aware job status detection to identify stale ARM database entries without modifying ARM state.
