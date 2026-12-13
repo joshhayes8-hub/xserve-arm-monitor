@@ -1,4 +1,3 @@
-
 from flask import Flask, jsonify, render_template
 import sqlite3
 import subprocess
@@ -12,6 +11,27 @@ app = Flask(__name__)
 DB_PATH = os.environ.get("ARM_DB_PATH", "/home/arm/db/arm.db")
 ARM_LOG_DIR = Path(os.environ.get("ARM_LOG_DIR", "/home/arm/logs"))
 ARM_SERVICE_NAME = os.environ.get("ARM_SERVICE_NAME", "armui")
+
+
+def arm_process_running(pid):
+    """Return True only when the recorded PID is the ARM ripper process."""
+    try:
+        pid = int(pid)
+        if pid <= 1:
+            return False
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
+        return "/opt/arm/arm/ripper/main.py" in cmdline
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def effective_job_status(job):
+    """Correct stale active DB states without changing ARM's database."""
+    status = (job.get("status") or "unknown").lower()
+    if status in {"ripping", "info", "waiting", "waiting_transcode", "transcoding"}:
+        if not arm_process_running(job.get("pid")):
+            return "stale"
+    return status
 
 
 @app.route("/")
@@ -40,7 +60,7 @@ def jobs():
 
     rows = connection.execute("""
         SELECT job_id, title, status, start_time,
-       stop_time, no_of_titles, errors, logfile, path
+       stop_time, no_of_titles, errors, logfile, path, pid
         FROM job
         ORDER BY job_id DESC
         LIMIT 10
@@ -48,7 +68,417 @@ def jobs():
 
     connection.close()
 
-    return jsonify([dict(row) for row in rows])
+    result = []
+    for row in rows:
+        job = dict(row)
+        job["arm_status"] = job.get("status")
+        job["status"] = effective_job_status(job)
+        if job["status"] == "stale":
+            job["status_detail"] = "ARM process is no longer running"
+        result.append(job)
+    return jsonify(result)
+
+
+
+@app.route("/api/active-jobs")
+def active_jobs():
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    rows = connection.execute("""
+        SELECT job_id, title, status, start_time, logfile, path, no_of_titles, pid
+        FROM job
+        WHERE stop_time IS NULL AND status NOT IN ('success', 'fail')
+        ORDER BY job_id DESC
+        LIMIT 20
+    """).fetchall()
+    connection.close()
+
+    items = []
+    for row in rows:
+        job = dict(row)
+        status = effective_job_status(job)
+        item = {
+            "job_id": job["job_id"],
+            "title": job.get("title") or "Unknown disc",
+            "status": status,
+            "activity": {
+                "ripping": "Ripping",
+                "transcoding": "Encoding",
+                "waiting_transcode": "Queued for encoding",
+                "info": "Scanning disc",
+                "waiting": "Waiting",
+            }.get(status, status.replace("_", " ").title()),
+            "progress": None,
+            "detail": "",
+            "current_file": None,
+            "fps": None,
+            "eta": None,
+            "status_detail": "ARM process is no longer running" if status == "stale" else None,
+        }
+
+        logfile = job.get("logfile")
+        lines = []
+        if logfile and Path(logfile).name == logfile:
+            log_path = ARM_LOG_DIR / logfile
+            if log_path.is_file():
+                try:
+                    lines = log_path.read_text(errors="replace").splitlines()
+                except OSError:
+                    pass
+
+        skipped_tracks = sum(
+            1 for line in lines
+            if "Skipping" in line and "greater than maximum length" in line
+        )
+        encode_total = max(int(job.get("no_of_titles") or 0) - skipped_tracks, 0)
+        encode_completed = 0
+        encode_started = None
+        for line in lines:
+            start_match = re.search(r"Starting work at: (.+)$", line)
+            if start_match:
+                encode_started = start_match.group(1).strip()
+                continue
+            finish_match = re.search(r"Finished work at: (.+)$", line)
+            if finish_match and encode_started:
+                encode_completed += 1
+                encode_started = None
+        item["encode_completed"] = min(encode_completed, encode_total)
+        item["encode_total"] = encode_total
+        item["encode_remaining"] = max(encode_total - item["encode_completed"], 0)
+
+        if status == "ripping":
+            # MakeMKV's PRGV file resets to zero for every title. Convert
+            # that per-title value into cumulative whole-disc progress.
+            title_number = None
+            title_total = int(job.get("no_of_titles") or 0)
+            for line in lines:
+                track_match = re.search(r"Processing track #(\d+) of (\d+)", line)
+                if track_match:
+                    title_number = int(track_match.group(1))
+                    title_total = int(track_match.group(2))
+
+            title_fraction = 0.0
+            progress_file = ARM_LOG_DIR / "progress" / f'{job["job_id"]}.log'
+            if progress_file.is_file():
+                try:
+                    for line in reversed(progress_file.read_text(errors="replace").splitlines()):
+                        match = re.match(r"PRGV:(\d+),\d+,(\d+)", line)
+                        if match and int(match.group(2)):
+                            title_fraction = min(max(int(match.group(1)) / int(match.group(2)), 0), 1)
+                            break
+                except OSError:
+                    pass
+
+            if title_number and title_total > 0:
+                item["progress"] = round(
+                    min(max(((title_number - 1 + title_fraction) / title_total) * 100, 0), 100), 1
+                )
+                item["detail"] = f"MakeMKV · Title {title_number} of {title_total} · Reading disc"
+            else:
+                item["progress"] = round(title_fraction * 100, 1) if title_fraction else None
+                item["detail"] = "MakeMKV · Reading disc"
+        elif status == "transcoding":
+            for line in lines:
+                match = re.search(r"Transcoding file (.+?) to (.+?)\s*$", line)
+                if match:
+                    item["current_file"] = Path(match.group(1).strip().strip("'").strip('"')).name
+            for line in reversed(lines):
+                match = re.search(
+                    r"Encoding: task (\d of \d), (\d{1,3}\.\d{2}) %.*?"
+                    r"\((\d+\.\d+) fps, avg (\d+\.\d+) fps, ETA ([\dhms]*?)\)",
+                    line
+                )
+                if match:
+                    item["progress"] = float(match.group(2))
+                    item["fps"] = float(match.group(3))
+                    item["eta"] = match.group(5) or None
+                    break
+            item["detail"] = "HandBrake · " + (item["current_file"] or "Preparing encode")
+            if item["fps"] is not None:
+                item["detail"] += f' · {item["fps"]} FPS'
+            if item["eta"]:
+                item["detail"] += f' · ETA {item["eta"]}'
+        elif status == "waiting_transcode":
+            item["detail"] = "Waiting for an encoding slot"
+        elif status == "info":
+            item["detail"] = "MakeMKV · Scanning disc"
+        elif status == "stale":
+            item["activity"] = "Stale · process stopped"
+            item["detail"] = "ARM still records this job as active, but its ripper process is no longer running."
+        else:
+            item["detail"] = "ARM job in progress"
+
+        items.append(item)
+
+    return jsonify({
+        "jobs": items,
+        "ripping": sum(1 for x in items if x["status"] == "ripping"),
+        "encoding": sum(1 for x in items if x["status"] == "transcoding"),
+        "queued": sum(1 for x in items if x["status"] == "waiting_transcode"),
+        "stale": sum(1 for x in items if x["status"] == "stale"),
+    })
+
+
+
+@app.route("/api/workload")
+def workload():
+    """Estimate when the current ARM pipeline will finish.
+
+    HandBrake is treated as a single-file queue. Ripping can overlap the
+    current encode; the next disc's encodes are assumed to start after its
+    rip completes. Estimates use completed jobs' measured timings.
+    """
+    def parse_arm_time(line):
+        match = re.search(r"(\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2}) ARM:", line)
+        if not match:
+            return None
+        try:
+            return datetime.strptime(match.group(1), "%m-%d-%Y %H:%M:%S")
+        except ValueError:
+            return None
+
+    def parse_encode_durations(lines):
+        values = []
+        start = None
+        for line in lines:
+            match = re.search(r"Starting work at: (.+)$", line)
+            if match:
+                try:
+                    start = datetime.strptime(match.group(1).strip(), "%a %b %d %H:%M:%S %Y")
+                except ValueError:
+                    start = None
+                continue
+            match = re.search(r"Finished work at: (.+)$", line)
+            if match and start:
+                try:
+                    finish = datetime.strptime(match.group(1).strip(), "%a %b %d %H:%M:%S %Y")
+                    seconds = (finish - start).total_seconds()
+                    if 60 < seconds < 6 * 3600:
+                        values.append(seconds)
+                except ValueError:
+                    pass
+                start = None
+        return values
+
+    def parse_rip_durations(lines):
+        values = []
+        start = None
+        for line in lines:
+            if "Ripping title " in line and " to '" in line:
+                start = parse_arm_time(line)
+            elif "MakeMKV exits gracefully." in line and start:
+                finish = parse_arm_time(line)
+                if finish:
+                    seconds = (finish - start).total_seconds()
+                    if 30 < seconds < 4 * 3600:
+                        values.append(seconds)
+                start = None
+        return values
+
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    rows = connection.execute("""
+        SELECT job_id, title, status, no_of_titles, logfile, pid
+        FROM job
+        WHERE stop_time IS NULL AND status NOT IN ('success', 'fail')
+        ORDER BY job_id
+    """).fetchall()
+    history = connection.execute("""
+        SELECT logfile FROM job
+        WHERE status = 'success'
+        ORDER BY job_id DESC LIMIT 8
+    """).fetchall()
+    connection.close()
+
+    encode_history, rip_history = [], []
+    for row in history:
+        name = row["logfile"]
+        if name and Path(name).name == name:
+            path = ARM_LOG_DIR / name
+            if path.is_file():
+                try:
+                    lines = path.read_text(errors="replace").splitlines()
+                    encode_history.extend(parse_encode_durations(lines))
+                    rip_history.extend(parse_rip_durations(lines))
+                except OSError:
+                    pass
+
+    avg_encode = sum(encode_history) / len(encode_history) if encode_history else None
+    avg_rip = sum(rip_history) / len(rip_history) if rip_history else None
+
+    current_encode_remaining = 0
+    future_encode_files = 0
+    rip_remaining = 0
+    encode_total_count = 0
+    encode_completed_count = 0
+    pipeline_total_work = 0.0
+    pipeline_completed_work = 0.0
+    estimates = []
+    calibrating = []
+
+    for row in rows:
+        if effective_job_status(dict(row)) == "stale":
+            continue
+        name = row["logfile"]
+        lines = []
+        if name and Path(name).name == name:
+            path = ARM_LOG_DIR / name
+            if path.is_file():
+                try:
+                    lines = path.read_text(errors="replace").splitlines()
+                except OSError:
+                    pass
+
+        status = (row["status"] or "").lower()
+        total_titles = int(row["no_of_titles"] or 0)
+        processed_tracks = []
+        skipped_tracks = 0
+        for line in lines:
+            match = re.search(r"Processing track #(\d+) of (\d+)", line)
+            if match:
+                processed_tracks.append((int(match.group(1)), int(match.group(2))))
+            if "Skipping" in line and "greater than maximum length" in line:
+                skipped_tracks += 1
+
+        if processed_tracks:
+            current_title, logged_total = processed_tracks[-1]
+            total_titles = logged_total
+        else:
+            current_title = 0
+
+        rip_count = sum(1 for line in lines if "Ripping title " in line and " to '" in line)
+        completed_encodes = len(parse_encode_durations(lines))
+        encode_total_count += max(total_titles - skipped_tracks, 0)
+        encode_completed_count += completed_encodes
+        encode_starts = sum(1 for line in lines if "Starting work at:" in line)
+        active_encode = status == "transcoding" and encode_starts > completed_encodes
+
+        # Build a duration-weighted overall progress estimate across both
+        # phases: completed/active encodes plus ripped/current/future titles.
+        expected_files_for_job = max(total_titles - skipped_tracks, 0)
+        if avg_encode is not None:
+            pipeline_total_work += expected_files_for_job * avg_encode
+            pipeline_completed_work += min(completed_encodes, expected_files_for_job) * avg_encode
+        current_eta = None
+        if active_encode:
+            for line in reversed(lines):
+                match = re.search(
+                    r"Encoding: task \d of \d, ([\d.]+) %.*?ETA ([\dhms]*?)\)",
+                    line
+                )
+                if match:
+                    raw = match.group(2)
+                    parts = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", raw)
+                    if parts and any(parts.groups()):
+                        h, m, sec = (int(x or 0) for x in parts.groups())
+                        current_eta = h * 3600 + m * 60 + sec
+                    progress_match = re.search(r"Encoding: task \d of \d, ([\d.]+) %", line)
+                    if progress_match and avg_encode is not None:
+                        pipeline_completed_work += min(max(float(progress_match.group(1)), 0), 100) / 100 * avg_encode
+                    break
+
+        if status == "transcoding":
+            # ARM can leave a job marked as transcoding after a DB lock or
+            # while it waits for the single HandBrake slot. Only trust an ETA
+            # when that job's log is actively being updated.
+            log_is_fresh = False
+            if name and Path(name).name == name:
+                try:
+                    log_is_fresh = (datetime.now().timestamp() - (ARM_LOG_DIR / name).stat().st_mtime) < 180
+                except OSError:
+                    pass
+
+            if current_eta is not None and log_is_fresh:
+                current_encode_remaining += current_eta
+                expected_files = max(total_titles - skipped_tracks, completed_encodes + 1)
+                remaining_files = max(expected_files - completed_encodes - 1, 0)
+            else:
+                # Stale status / waiting job: none of its remaining files is
+                # currently consuming the HandBrake slot.
+                expected_files = max(total_titles - skipped_tracks, completed_encodes)
+                remaining_files = max(expected_files - completed_encodes, 0)
+
+            if remaining_files and avg_encode is None:
+                calibrating.append("encoding history")
+            elif avg_encode:
+                current_encode_remaining += remaining_files * avg_encode
+
+        elif status == "ripping":
+            if avg_rip is None or total_titles <= 0 or current_title <= 0:
+                calibrating.append("MakeMKV title timing history")
+                continue
+            progress_fraction = 0.0
+            progress_path = ARM_LOG_DIR / "progress" / f'{row["job_id"]}.log'
+            if progress_path.is_file():
+                try:
+                    for line in reversed(progress_path.read_text(errors="replace").splitlines()):
+                        match = re.match(r"PRGV:(\d+),\d+,(\d+)", line)
+                        if match and int(match.group(2)):
+                            progress_fraction = min(max(int(match.group(1)) / int(match.group(2)), 0), 1)
+                            break
+                except OSError:
+                    pass
+            remaining_titles = max(total_titles - skipped_tracks - current_title + 1, 0)
+            if avg_rip is not None:
+                pipeline_total_work += max(total_titles - skipped_tracks, 0) * avg_rip
+                pipeline_completed_work += max(current_title - 1, 0) * avg_rip
+                pipeline_completed_work += progress_fraction * avg_rip
+            rip_remaining += max(avg_rip * (1 - progress_fraction), 0)
+            rip_remaining += max(remaining_titles - 1, 0) * avg_rip
+            expected_files = max(total_titles - skipped_tracks, 0)
+            future_encode_files += max(expected_files, 0)
+            if avg_encode is None and expected_files:
+                calibrating.append("encoding history")
+        elif status == "waiting_transcode":
+            expected_files = max(total_titles - skipped_tracks, 0)
+            future_encode_files += expected_files
+            if avg_encode is None and expected_files:
+                calibrating.append("encoding history")
+
+    if not rows:
+        return jsonify({
+            "ready": True, "seconds": 0, "text": "Complete",
+            "detail": "No active or queued ARM jobs"
+        })
+
+    if calibrating:
+        return jsonify({
+            "ready": False, "seconds": None, "text": "Calibrating",
+            "encode_completed": encode_completed_count,
+            "encode_total": encode_total_count,
+            "encode_remaining": max(encode_total_count - encode_completed_count, 0),
+            "progress_percent": round(min(max(pipeline_completed_work / pipeline_total_work * 100, 0), 100), 1) if pipeline_total_work > 0 else None,
+            "detail": "Need " + ", ".join(sorted(set(calibrating))) + " for a reliable estimate"
+        })
+
+    future_encode_seconds = future_encode_files * (avg_encode or 0)
+    # Existing HandBrake work and disc ripping proceed concurrently. Once
+    # both are finished, the newly ripped disc's encodes run sequentially.
+    total_seconds = max(current_encode_remaining, rip_remaining) + future_encode_seconds
+    total_seconds = max(int(total_seconds), 0)
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes = remainder // 60
+    if hours:
+        text_value = f"{hours}h {minutes:02d}m"
+    elif minutes:
+        text_value = f"{minutes}m"
+    else:
+        text_value = f"{remainder}s"
+
+    detail_parts = []
+    if avg_encode:
+        detail_parts.append(f"~{round(avg_encode / 60)}m per encode from {len(encode_history)} completed files")
+    if avg_rip:
+        detail_parts.append(f"~{round(avg_rip / 60)}m per rip from {len(rip_history)} completed titles")
+    detail_parts.append("assumes one HandBrake encode at a time")
+    return jsonify({
+        "ready": True, "seconds": total_seconds, "text": text_value,
+        "encode_completed": encode_completed_count,
+        "encode_total": encode_total_count,
+        "encode_remaining": max(encode_total_count - encode_completed_count, 0),
+        "progress_percent": round(min(max(pipeline_completed_work / pipeline_total_work * 100, 0), 100), 1) if pipeline_total_work > 0 else None,
+        "detail": " · ".join(detail_parts)
+    })
 
 
 @app.route("/api/activity")
@@ -532,5 +962,3 @@ def cpu_monitor():
 
 if __name__ == "__main__":
     app.run(host=os.environ.get("ARM_CONTROL_HOST", "0.0.0.0"), port=int(os.environ.get("ARM_CONTROL_PORT", "5000")))
-
-[executed on device: xservedebian (7dabf580-a1e8-4fda-9dc0-ee8eeab751c9)]
