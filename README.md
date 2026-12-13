@@ -2,19 +2,20 @@
 
 A lightweight web and native KDE desktop dashboard for monitoring [Automatic Ripping Machine (ARM)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) on Debian-based systems.
 
-**Current release: 1.1.0**
+**Current source release: 1.2.0**
 
-The dashboard provides:
+The web dashboard provides:
 - ARM service state and current ripping/transcoding activity.
-- Recent job history and per-file transcode position.
-- Whole-disc remaining-time estimate covering both MakeMKV ripping and HandBrake encoding, with separate phase progress indicators.
+- A split Active Jobs view: ripping jobs on the left and a scrollable encoding queue on the right, with per-file progress, FPS, ETA and encode counts.
+- Process-aware job status detection that identifies stale ARM database entries when the recorded ARM ripper process is no longer running. This is read-only and does not modify ARM's database.
+- Whole-pipeline remaining-time estimate, weighted progress bar, active workload counters and separate ripping/encoding timing averages.
 - CPU utilisation and processor temperatures for both Xeon packages and their cores.
 - Encoding configuration and HandBrake-reported encoder details.
-- A responsive browser dashboard and native KDE desktop client using the same local Flask API.
+- Responsive layout, consistent heading hierarchy and conditionally colour-coded workload counters.
 
-The disc ETA is an estimate based on completed title timings, live progress and historical encode durations. It is intended as a planning window, not a guaranteed completion time. Estimates may show as calibrating when there is insufficient timing data.
+The pipeline estimate is based on completed title timings, live progress and historical encode durations. It assumes one HandBrake encode at a time and allows ripping to overlap encoding. It is a planning estimate, not a guaranteed completion time; it may show as calibrating when timing history is insufficient.
 
-> **Scope:** This project is a monitoring interface. It reads ARM's database and logs. It does not modify ARM, its ripping workers, MakeMKV, HandBrake, udev rules, or the job scheduler. The separate desktop launcher provides service start/stop actions for the dashboard service only.
+> **Scope:** This project is a monitoring interface. It reads ARM's database and logs. It does not modify ARM, its ripping workers, MakeMKV, HandBrake, udev rules, or the job scheduler. Stale-status detection only changes the status presented by the monitor. The separate desktop launcher provides service start/stop actions for the dashboard service only.
 
 ## Components
 
@@ -70,7 +71,7 @@ The desktop client connects to `http://127.0.0.1:5000` by default. Set `XARMC_AP
 
 ## Debian packaging
 
-The latest packaged baseline is version 1.0.4 for Debian 13 amd64. The 1.1.0 source update adds the whole-disc ETA and current dashboard improvements; the repository's package build tree is intentionally not committed. Packaging metadata and scripts are in `packaging/`. Recreate a package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
+The latest packaged baseline remains version 1.0.4 for Debian 13 amd64. Source release 1.2.0 adds the process-aware job status reporting, pipeline workload view and dashboard refinements. The repository's package build tree is intentionally not committed. Packaging metadata and scripts are in `packaging/`. Recreate a package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
 
 ## Security and privacy
 
