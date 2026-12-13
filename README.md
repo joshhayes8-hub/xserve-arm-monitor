@@ -2,7 +2,7 @@
 
 A lightweight web and native KDE desktop dashboard for monitoring [Automatic Ripping Machine (ARM)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) on Debian-based systems.
 
-**Current source release: 1.2.0**
+**Current source release: 1.2.1**
 
 The web dashboard provides:
 - ARM service state and current ripping/transcoding activity.
@@ -13,7 +13,7 @@ The web dashboard provides:
 - Encoding configuration and HandBrake-reported encoder details.
 - Responsive layout, consistent heading hierarchy and conditionally colour-coded workload counters.
 
-The pipeline estimate is based on completed title timings, live progress and historical encode durations. It assumes one HandBrake encode at a time and allows ripping to overlap encoding. It is a planning estimate, not a guaranteed completion time; it may show as calibrating when timing history is insufficient.
+The pipeline estimate is based on completed title timings, live progress and historical encode durations. The estimator uses ARM's effective track count from its processing log when available, avoiding double-subtraction of skipped titles. It assumes one HandBrake encode at a time and allows ripping to overlap encoding. It is a planning estimate, not a guaranteed completion time; it may show as calibrating when timing history is insufficient.
 
 > **Scope:** This project is a monitoring interface. It reads ARM's database and logs. It does not modify ARM, its ripping workers, MakeMKV, HandBrake, udev rules, or the job scheduler. Stale-status detection only changes the status presented by the monitor. The separate desktop launcher provides service start/stop actions for the dashboard service only.
 
@@ -71,7 +71,7 @@ The desktop client connects to `http://127.0.0.1:5000` by default. Set `XARMC_AP
 
 ## Debian packaging
 
-The latest packaged baseline remains version 1.0.4 for Debian 13 amd64. Source release 1.2.0 adds the process-aware job status reporting, pipeline workload view and dashboard refinements. The repository's package build tree is intentionally not committed. Packaging metadata and scripts are in `packaging/`. Recreate a package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
+The latest packaged baseline remains version 1.0.4 for Debian 13 amd64. Source release 1.2.1 fixes pipeline encode counting when ARM logs an effective track total after title filtering. Source release 1.2.0 added process-aware job status reporting, the pipeline workload view and dashboard refinements. The repository's package build tree is intentionally not committed. Packaging metadata and scripts are in `packaging/`. Recreate a package by assembling the files under the standard Debian package layout and building with `dpkg-deb --build --root-owner-group`.
 
 ## Security and privacy
 
