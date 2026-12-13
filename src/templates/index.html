@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,7 +37,7 @@
             background: #151c26;
         }
 
-        h1 { font-size: 21px; margin: 0; }
+        h1 { font-size: 30px; margin: 0; }
         .subtitle { color: var(--muted); font-size: 13px; margin-top: 5px; }
 
         main {
@@ -49,7 +48,7 @@
 
         .grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 18px;
         }
 
@@ -62,7 +61,7 @@
 
         .panel h2 {
             margin: 0 0 18px;
-            font-size: 15px;
+            font-size: 28px;
             font-weight: 600;
         }
 
@@ -109,7 +108,8 @@
         .status.fail { color: var(--red); background: #492b32; }
         .status.success { color: var(--green); background: #203d35; }
         .status.active { color: var(--yellow); background: #443a25; }
-        .status.transcoding { color: #60a5fa; background: #1e3a5f; }
+        .status.stale { background:rgba(245,185,66,.16); color:#f5b942; }
+.status.transcoding { color: #60a5fa; background: #1e3a5f; }
 
         footer {
             color: var(--muted);
@@ -141,53 +141,82 @@
 
     <main>
         <div class="grid">
-            <section class="panel" style="text-align:center;">
-                <h2 style="text-align:left;">ARM Service</h2>
-                <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;">
-                    <span id="service-light" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;flex:0 0 10px;"></span>
-                    <div class="metric green" id="service" style="font-size:16px;">Checking...</div>
-                </div>
-                <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;margin-top:18px;">
-                    <span id="backend-light" style="width:10px;height:10px;border-radius:50%;background:#42c987;display:inline-block;flex:0 0 10px;box-shadow:0 0 10px rgba(66,201,139,.55);"></span>
-                    <div class="metric green" style="font-size:16px;margin-top:0;">Backend connected</div>
-                </div>
-            </section>
-
-            <section class="panel">
-                <h2>Estimated Disc Time Remaining</h2>
-                <div class="metric" id="disc-eta">Calibrating</div>
-                <div class="muted" id="disc-eta-detail">Collecting ripping and encoding timings</div>
-                <div id="disc-eta-bar" style="display:flex;height:9px;overflow:hidden;border-radius:8px;background:#303c4c;margin-top:16px;" aria-label="Estimated ripping and encoding time split">
-                    <div id="disc-eta-rip-segment" style="width:0%;background:#42c98b;transition:width .4s;"></div>
-                    <div id="disc-eta-encode-segment" style="width:0%;background:#60a5fa;transition:width .4s;"></div>
-                </div>
-                <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:12px;color:#9aa9bb;">
-                    <span><span style="color:#42c98b;">●</span> Ripping <strong id="disc-eta-rip-share">—</strong></span>
-                    <span><span style="color:#60a5fa;">●</span> Encoding <strong id="disc-eta-encode-share">—</strong></span>
-                </div>
-            </section>
-
-            <section class="panel">
-                <h2 id="latest-heading">Current Job</h2>
-                <div class="metric" id="latest">—</div>
-                <div class="muted" id="latest-caption">Currently processing this disc</div>
-            </section>
 
 
-<section style="grid-column:1 / -1;width:100%;box-sizing:border-box;background:#1b2430;border:1px solid #304052;border-radius:20px;padding:28px;margin:0 0 40px;">
-    <h2>Current Activity</h2>
-    <div id="activity-status" style="font-size:28px;font-weight:700;margin:20px 0;">Loading...</div>
-    <div id="activity-stage" style="color:#9aa9bb;margin-bottom:16px;">Checking ARM activity</div>
-    <div id="activity-file" style="color:#ffffff;font-size:16px;font-weight:600;margin-bottom:16px;"></div>
+            
 
-    <div style="background:#303c4c;border-radius:8px;height:12px;overflow:hidden;">
-        <div id="activity-progress-bar" style="background:#42c98b;width:0%;height:100%;transition:width 0.4s;"></div>
+
+
+
+<section style="grid-column:1 / -1;width:100%;box-sizing:border-box;background:#1b2430;border:1px solid #304052;border-radius:20px;padding:28px;margin:0 0 40px;position:relative;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:28px;">Overall Workload Remaining</h2>
+        <div class="metric" id="workload-eta" style="font-size:30px;text-align:right;white-space:nowrap;margin:0;">Calibrating</div>
     </div>
-
-    <div id="activity-progress-text" style="color:#9aa9bb;margin-top:10px;">No progress data</div>
-    <div id="activity-details" style="color:#9aa9bb;margin-top:14px;"></div>
+    <div style="margin-top:8px;">
+        <div class="muted" id="workload-summary">Calculating the remaining ARM pipeline…</div>
+        <div class="muted" id="workload-detail" style="font-size:12px;margin-top:4px;max-width:100%;">Waiting for reliable timing estimates</div>
+    </div>
+    <div style="margin-top:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
+            <span class="muted" style="font-size:13px;">Overall pipeline progress</span>
+            <strong id="workload-progress-label" style="font-size:13px;">—%</strong>
+        </div>
+        <div style="height:12px;background:#303c4c;border-radius:8px;overflow:hidden;">
+            <div id="workload-progress-bar" style="height:100%;width:0%;background:#42c987;border-radius:8px;transition:width .5s;"></div>
+        </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:24px;">
+        <div id="workload-disc-tile" style="background:#151d28;border:1px solid #304052;border-radius:10px;padding:16px;transition:background .25s,border-color .25s;">
+            <div class="muted" style="font-size:12px;">Discs in pipeline</div>
+            <strong id="workload-disc-count" style="font-size:26px;">—</strong>
+        </div>
+        <div id="workload-ripping-tile" style="background:#151d28;border:1px solid #304052;border-radius:10px;padding:16px;transition:background .25s,border-color .25s;">
+            <div class="muted" style="font-size:12px;">Ripping now</div>
+            <strong id="workload-ripping-count" style="font-size:26px;">—</strong>
+        </div>
+        <div id="workload-queued-tile" style="background:#151d28;border:1px solid #304052;border-radius:10px;padding:16px;transition:background .25s,border-color .25s;">
+            <div class="muted" style="font-size:12px;">Waiting for encoding</div>
+            <strong id="workload-queued-count" style="font-size:26px;">—</strong>
+        </div>
+        <div id="workload-encoding-tile" style="background:#151d28;border:1px solid #304052;border-radius:10px;padding:16px;transition:background .25s,border-color .25s;">
+            <div class="muted" style="font-size:12px;">Encoding now</div>
+            <strong id="workload-encoding-count" style="font-size:26px;">—</strong>
+        </div>
+    </div>
 </section>
 
+<section style="grid-column:1 / -1;width:100%;box-sizing:border-box;background:#1b2430;border:1px solid #304052;border-radius:20px;padding:28px;margin:0 0 24px;">
+    <h2 style="margin:0;font-size:28px;font-weight:600;">Active Jobs</h2>
+    <div class="active-jobs-columns" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;margin-top:20px;">
+        <div class="active-jobs-ripping" style="min-width:0;display:grid;grid-template-rows:auto 1fr;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                <h3 style="margin:0;font-size:18px;">Ripping</h3>
+                <span id="ripping-job-count" style="color:#9aa9bb;font-size:13px;">0</span>
+            </div>
+            <div id="ripping-jobs-list" style="display:grid;grid-auto-rows:1fr;align-content:stretch;gap:12px;min-width:0;height:100%;box-sizing:border-box;"><div style="color:#9aa9bb;">Loading…</div></div>
+        </div>
+        <div class="active-jobs-encoding" style="min-width:0;border-left:1px solid #304052;padding-left:22px;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                <h3 style="margin:0;font-size:18px;">Encoding queue</h3>
+                <span id="encoding-job-count" style="color:#9aa9bb;font-size:13px;">0</span>
+            </div>
+            <div id="encoding-jobs-list" style="display:grid;gap:10px;max-height:520px;overflow-y:auto;padding-right:6px;min-width:0;"><div style="color:#9aa9bb;">Loading…</div></div>
+        </div>
+    </div>
+    <style>
+        @media (max-width: 760px) {
+            .active-jobs-columns { grid-template-columns:minmax(0,1fr)!important; }
+            .active-jobs-encoding { border-left:0!important;padding-left:0!important;border-top:1px solid #304052;padding-top:18px; }
+        }
+    </style>
+</section>
+
+
+<div hidden aria-hidden="true">
+    <div id="activity-status"></div><div id="activity-stage"></div><div id="activity-file"></div>
+    <div id="activity-progress-bar"></div><div id="activity-progress-text"></div><div id="activity-details"></div>
+</div>
 <section class="panel" style="grid-column:1 / -1;">
     <h2>CPU Monitoring</h2>
 
@@ -339,6 +368,18 @@
                 </table>
             </section>
         </div>
+
+        <section class="panel" style="text-align:center;margin-top:24px;">
+            <h2 style="text-align:left;">ARM Service</h2>
+            <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;">
+                <span id="service-light" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;flex:0 0 10px;"></span>
+                <div class="metric green" id="service" style="font-size:15px;margin-top:0;">Checking...</div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;margin-top:18px;">
+                <span id="backend-light" style="width:10px;height:10px;border-radius:50%;background:#42c987;display:inline-block;flex:0 0 10px;box-shadow:0 0 10px rgba(66,201,139,.55);"></span>
+                <div class="metric green" style="font-size:15px;margin-top:0;">Backend connected</div>
+            </div>
+        </section>
     </main>
 
     <footer>
@@ -412,6 +453,131 @@ async function refreshCPU() {
         console.error('CPU monitoring error:', error);
     }
 }
+
+
+        async function refreshWorkload() {
+            try {
+                const [jobsResponse, estimateResponse] = await Promise.all([
+                    fetch('/api/active-jobs'),
+                    fetch('/api/workload')
+                ]);
+                if (!jobsResponse.ok || !estimateResponse.ok) {
+                    throw new Error('Workload API unavailable');
+                }
+                const data = await jobsResponse.json();
+                const estimate = await estimateResponse.json();
+                const total = (data.jobs || []).length;
+
+                document.getElementById('workload-disc-count').textContent = total;
+                document.getElementById('workload-ripping-count').textContent = data.ripping;
+                document.getElementById('workload-encoding-count').textContent = data.encoding;
+                document.getElementById('workload-queued-count').textContent = data.queued;
+
+                // Give each workload tile a subtle phase colour only while its count is non-zero.
+                const tileStates = [
+                    ['workload-disc-tile', total, '#34264a', '#7556a6'],
+                    ['workload-ripping-tile', data.ripping, '#183d32', '#328a68'],
+                    ['workload-queued-tile', data.queued, '#493b1d', '#a98535'],
+                    ['workload-encoding-tile', data.encoding, '#1b3554', '#477fbd']
+                ];
+                tileStates.forEach(([id, count, activeBackground, activeBorder]) => {
+                    const tile = document.getElementById(id);
+                    const active = Number(count) > 0;
+                    tile.style.background = active ? activeBackground : '#151d28';
+                    tile.style.borderColor = active ? activeBorder : '#304052';
+                });
+                const pipelineProgress = Number(estimate.progress_percent);
+                document.getElementById('workload-progress-label').textContent =
+                    Number.isFinite(pipelineProgress) ? pipelineProgress.toFixed(1) + '%' : '—%';
+                document.getElementById('workload-progress-bar').style.width =
+                    Number.isFinite(pipelineProgress) ? Math.min(Math.max(pipelineProgress, 0), 100) + '%' : '0%';
+                document.getElementById('workload-summary').textContent = total
+                    ? total + ' disc(s) still moving through the ARM pipeline'
+                    : 'No active or queued discs';
+
+                if (!total || estimate.ready && estimate.seconds === 0) {
+                    document.getElementById('workload-eta').textContent = 'Complete';
+                    document.getElementById('workload-detail').textContent =
+                        estimate.detail || 'All ripping and encoding work has finished.';
+                } else if (estimate.ready && Number.isFinite(Number(estimate.seconds))) {
+                    const finish = new Date(Date.now() + Number(estimate.seconds) * 1000);
+                    const finishTime = finish.toLocaleTimeString('en-AU', {
+                        hour: 'numeric', minute: '2-digit'
+                    });
+                    document.getElementById('workload-eta').textContent =
+                        estimate.text + ' · ' + finishTime;
+                    document.getElementById('workload-detail').textContent =
+                        'Estimated finish today at ' + finishTime + '. ' + estimate.detail + '.';
+                } else {
+                    document.getElementById('workload-eta').textContent = 'Calibrating';
+                    document.getElementById('workload-detail').textContent =
+                        estimate.detail || 'Waiting for sufficient timing history.';
+                }
+            } catch (error) {
+                console.error('Workload refresh failed:', error);
+                document.getElementById('workload-summary').textContent = 'Workload status unavailable';
+                document.getElementById('workload-eta').textContent = 'Unavailable';
+                document.getElementById('workload-detail').textContent = 'Unable to calculate workload. Retrying…';
+            }
+        }
+
+        async function refreshActiveJobs() {
+            const rippingList = document.getElementById('ripping-jobs-list');
+            const encodingList = document.getElementById('encoding-jobs-list');
+            try {
+                const response = await fetch('/api/active-jobs');
+                if (!response.ok) throw new Error('Active jobs API unavailable');
+                const data = await response.json();
+                const jobs = data.jobs || [];
+                const ripping = jobs.filter(job => ['ripping','info','waiting'].includes(job.status));
+                const encoding = jobs.filter(job => ['transcoding','waiting_transcode','stale'].includes(job.status))
+                    .sort((a,b) => {
+                        const rank = {transcoding:0, waiting_transcode:1, stale:2};
+                        return (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || Number(a.job_id)-Number(b.job_id);
+                    });
+                document.getElementById('ripping-job-count').textContent = ripping.length;
+                const liveEncodeCount = encoding.filter(j => ['transcoding','waiting_transcode'].includes(j.status)).length;
+                const staleCount = encoding.filter(j => j.status === 'stale').length;
+                document.getElementById('encoding-job-count').textContent = staleCount ? liveEncodeCount+' · '+staleCount+' stale' : liveEncodeCount;
+
+                function renderCard(job, compact) {
+                    const status=job.status;
+                    const color=status==='ripping'?'#42c98b':status==='transcoding'?'#60a5fa':status==='waiting_transcode'?'#f5b942':'#9aa9bb';
+                    const progress=Number.isFinite(Number(job.progress))?Number(job.progress):null;
+                    const detail=(job.detail||'')+(['transcoding','waiting_transcode'].includes(status)?' · '+job.encode_completed+'/'+job.encode_total+' encodes · '+job.encode_remaining+' remaining':'');
+                    if(compact) {
+                        const compactBar = status === 'transcoding'
+                            ? (progress === null
+                                ? '<div style="height:9px;background:#303c4c;border-radius:8px;margin-top:10px;"></div>'
+                                : '<div style="height:9px;background:#303c4c;border-radius:8px;overflow:hidden;margin-top:10px;"><div style="height:100%;width:'+Math.min(Math.max(progress,0),100)+'%;background:'+color+';"></div></div>')
+                            : '';
+                        const compactProgress = status === 'transcoding'
+                            ? '<div style="display:flex;justify-content:space-between;gap:8px;color:#9aa9bb;font-size:11px;margin-top:6px;"><span>'+(progress===null?'Progress not available':progress.toFixed(1)+'% current operation')+'</span><span>Job #'+escapeHTML(job.job_id)+'</span></div>'
+                            : '<div style="color:#9aa9bb;font-size:11px;margin-top:5px;">Job #'+escapeHTML(job.job_id)+'</div>';
+                        return '<div style="background:#151d28;border:1px solid #304052;border-radius:10px;padding:13px;min-width:0;">'+
+                            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><strong style="overflow-wrap:anywhere;">'+escapeHTML(job.title)+'</strong>'+
+                            '<span style="color:'+color+';font-size:12px;font-weight:700;white-space:nowrap;">'+(status==='transcoding'?'Encoding':status==='waiting_transcode'?'Queued':'Stale · stopped')+'</span></div>'+
+                            '<div style="color:#9aa9bb;font-size:12px;margin-top:6px;overflow-wrap:anywhere;">'+escapeHTML(detail)+'</div>'+
+                            compactBar+compactProgress+'</div>';
+                    }
+                    const bar=progress===null?'<div style="height:9px;background:#303c4c;border-radius:8px;margin-top:12px;"></div>':
+                        '<div style="height:9px;background:#303c4c;border-radius:8px;overflow:hidden;margin-top:12px;"><div style="height:100%;width:'+Math.min(Math.max(progress,0),100)+'%;background:'+color+';"></div></div>';
+                    return '<div style="background:#151d28;border:1px solid #304052;border-radius:12px;padding:18px;min-width:0;">'+
+                        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;"><strong style="overflow-wrap:anywhere;">'+escapeHTML(job.title)+'</strong>'+
+                        '<span style="color:'+color+';font-size:12px;font-weight:700;white-space:nowrap;">'+escapeHTML(job.activity)+'</span></div>'+
+                        '<div style="color:#9aa9bb;font-size:13px;margin-top:9px;overflow-wrap:anywhere;">'+escapeHTML(detail)+'</div>'+bar+
+                        '<div style="display:flex;justify-content:space-between;gap:8px;color:#9aa9bb;font-size:12px;margin-top:8px;"><span>'+
+                        (progress===null?'Progress not available':progress.toFixed(1)+'% current operation')+'</span><span>Job #'+escapeHTML(job.job_id)+'</span></div></div>';
+                }
+                rippingList.innerHTML=ripping.length?ripping.map(j=>renderCard(j,false)).join(''):'<div style="background:#151d28;border:1px solid #304052;border-radius:12px;padding:18px;min-height:100%;height:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;"><div style="color:#9aa9bb;text-align:center;">No discs currently ripping.</div></div>';
+                encodingList.innerHTML=encoding.length?encoding.map(j=>renderCard(j,true)).join(''):'<div style="color:#9aa9bb;">No encodes running or queued.</div>';
+            } catch(error) {
+                console.error('Active jobs refresh failed:',error);
+                rippingList.innerHTML='<div style="color:#ff9292;">Unable to load ripping jobs. Retrying…</div>';
+                encodingList.innerHTML='<div style="color:#ff9292;">Unable to load encoding queue. Retrying…</div>';
+            }
+        }
+
         let lastDiscEtaUpdate = 0;
 
         async function refreshDashboard() {
@@ -450,34 +616,6 @@ serviceLight.style.boxShadow =
 
         const activityData = await activityResponse.json();
 
-        if (Date.now() - lastDiscEtaUpdate >= 60000) {
-            lastDiscEtaUpdate = Date.now();
-            document.getElementById('disc-eta').textContent =
-                activityData.disc_eta_text || 'Calibrating';
-            document.getElementById('disc-eta-detail').textContent =
-                activityData.disc_eta_detail || 'Collecting ripping and encoding timings';
-
-            const ripSeconds = Number(activityData.disc_eta_ripping_seconds);
-            const encodeSeconds = Number(activityData.disc_eta_encoding_seconds);
-            const phaseTotal = ripSeconds + encodeSeconds;
-            const hasPhaseSplit = Number.isFinite(phaseTotal) && phaseTotal > 0
-                && Number.isFinite(ripSeconds) && Number.isFinite(encodeSeconds);
-            const ripShare = hasPhaseSplit ? (ripSeconds / phaseTotal) * 100 : 0;
-            const encodeShare = hasPhaseSplit ? (encodeSeconds / phaseTotal) * 100 : 0;
-            const ripProgress = activityData.status === 'success' ? 1 :
-                Math.min(Math.max(Number(activityData.disc_eta_ripping_progress) || 0, 0), 1);
-            const encodeProgress = activityData.status === 'success' ? 1 :
-                Math.min(Math.max(Number(activityData.disc_eta_encoding_progress) || 0, 0), 1);
-            document.getElementById('disc-eta-rip-segment').style.width =
-                hasPhaseSplit ? (ripShare * ripProgress) + '%' : '0%';
-            document.getElementById('disc-eta-encode-segment').style.width =
-                hasPhaseSplit ? (encodeShare * encodeProgress) + '%' : '0%';
-            document.getElementById('disc-eta-rip-share').textContent =
-                hasPhaseSplit ? Math.round(ripProgress * 100) + '%' : '—';
-            document.getElementById('disc-eta-encode-share').textContent =
-                hasPhaseSplit ? Math.round(encodeProgress * 100) + '%' : '—';
-
-        }
 
         const activityStatus = document.getElementById('activity-status');
 
@@ -550,20 +688,10 @@ if (activityData.activity === 'Failed') {
                 if (!jobs.length) {
                     table.innerHTML = '<tr><td colspan="6">No jobs recorded yet.</td></tr>';
                     document.getElementById('activity').textContent = 'Idle';
-                    document.getElementById('latest').textContent = 'No jobs';
-                    document.getElementById('latest-heading').textContent = 'No Jobs Yet';
-                    document.getElementById('latest-caption').textContent = 'No discs recorded';
                     return;
                 }
 
                 const latest = jobs[0];
-                document.getElementById('latest-heading').textContent =
-                    activityData.active ? 'Current Job' : 'Most Recent Job';
-                document.getElementById('latest-caption').textContent =
-                    activityData.active ? 'Currently processing this disc' : 'Most recently recorded disc';
-                document.getElementById('latest').textContent =
-                    latest.title || 'Unknown';
-
                 // Use the same authoritative ARM activity state as the Current Activity panel.
                 document.getElementById('activity').textContent = activityData.activity;
 
@@ -621,7 +749,7 @@ if (activityData.activity === 'Failed') {
                     return '<tr>' +
                         '<td>' + escapeHTML(job.job_id) + '</td>' +
                         '<td>' + escapeHTML(job.title || 'Unknown') + '</td>' +
-                        '<td><span class="status ' + css + '">' + escapeHTML(status) + '</span></td>' +
+                        '<td><span class="status ' + css + '">' + escapeHTML(status === 'stale' ? 'stale · process stopped' : status) + '</span></td>' +
                         '<td>' + escapeHTML(job.start_time || '—') + '</td>' +
                         '<td>' + escapeHTML(job.stop_time || '—') + '</td>' +
                         '<td>' + escapeHTML(job.errors || '—') + '</td>' +
@@ -633,6 +761,10 @@ if (activityData.activity === 'Failed') {
             }
         }
 
+        refreshActiveJobs();
+        setInterval(refreshActiveJobs, 5000);
+        refreshWorkload();
+        setInterval(refreshWorkload, 30000);
         refreshRecentJobs();
         setInterval(refreshRecentJobs, 5000);
         refreshDashboard();
@@ -643,5 +775,3 @@ setInterval(refreshCPU, 5000);
     </script>
 </body>
 </html>
-
-[executed on device: xservedebian (7dabf580-a1e8-4fda-9dc0-ee8eeab751c9)]
